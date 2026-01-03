@@ -8,7 +8,6 @@ require("dotenv").config();
 const errorHandler = require("./middleware/errorHandler");
 const { pool } = require("./config/database");
 
-// Import routes
 const authRoutes = require("./routes/auth");
 const serviceRoutes = require("./routes/services");
 const bookingRoutes = require("./routes/bookings");
@@ -16,53 +15,50 @@ const adminRoutes = require("./routes/admin");
 const staffRoutes = require("./routes/staff");
 const staffPortalRoutes = require("./routes/staffPortal");
 
-// Initialize app
 const app = express();
 
-// ============================================
-// SECURITY MIDDLEWARE
-// ============================================
-
-// Helmet - Sets various HTTP headers for security
 app.use(helmet());
 
-// CORS - Allow requests from frontend
+app.use((req, res, next) => {
+  console.log("Origin:", req.headers.origin);
+  console.log("FRONTEND_URL env:", process.env.FRONTEND_URL);
+  next();
+});
+
 app.use(
   cors({
-    origin: [
-      "http://localhost:3000",
-      "http://localhost:3001",
-      "http://localhost:3002",
-      "http://localhost:5173",
-    ],
+    origin: function (origin, callback) {
+      const allowedOrigins = [
+        process.env.FRONTEND_URL,
+        "https://cleaning-business-frontend.vercel.app",
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "http://localhost:5173",
+      ].filter(Boolean);
+
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        console.log("Blocked origin:", origin);
+        callback(new Error("Not allowed by CORS"));
+      }
+    },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 
-// Rate limiting - Prevent spam/DDoS
 const limiter = rateLimit({
-  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000, // 15 minutes
-  max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 100, // Limit each IP to 100 requests per windowMs
+  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
+  max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 100,
   message: "Too many requests from this IP, please try again later",
 });
 app.use("/api/", limiter);
 
-// ============================================
-// BODY PARSING MIDDLEWARE
-// ============================================
-
-// Parse JSON bodies
 app.use(express.json({ limit: "10mb" }));
-
-// Parse URL-encoded bodies
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
-
-// Parse cookies
 app.use(cookieParser());
-
-// ============================================
-// LOGGING MIDDLEWARE (Development)
-// ============================================
 
 if (process.env.NODE_ENV === "development") {
   app.use((req, res, next) => {
@@ -71,11 +67,6 @@ if (process.env.NODE_ENV === "development") {
   });
 }
 
-// ============================================
-// ROUTES
-// ============================================
-
-// Health check route
 app.get("/health", (req, res) => {
   res.json({
     success: true,
@@ -85,7 +76,6 @@ app.get("/health", (req, res) => {
   });
 });
 
-// Root endpoint
 app.get("/", (req, res) => {
   res.json({
     success: true,
@@ -106,18 +96,13 @@ app.get("/", (req, res) => {
   });
 });
 
-// API routes
-app.use("/api/auth", authRoutes); // Authentication
-app.use("/api/services", serviceRoutes); // Services (public)
-app.use("/api/bookings", bookingRoutes); // Bookings (public + auth)
-app.use("/api/admin", adminRoutes); // Admin operations ⭐ NEW
-app.use("/api/staff", staffRoutes); // Staff management ⭐ NEW
+app.use("/api/auth", authRoutes);
+app.use("/api/services", serviceRoutes);
+app.use("/api/bookings", bookingRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/staff", staffRoutes);
 app.use("/api/staff-portal", staffPortalRoutes);
 
-// Other routes (coming soon)
-// app.use('/api/customers', require('./routes/customers'));
-
-// 404 handler
 app.use("*", (req, res) => {
   res.status(404).json({
     success: false,
@@ -126,15 +111,7 @@ app.use("*", (req, res) => {
   });
 });
 
-// ============================================
-// ERROR HANDLER (Must be last)
-// ============================================
-
 app.use(errorHandler);
-
-// ============================================
-// START SERVER
-// ============================================
 
 const PORT = process.env.PORT || 5001;
 
@@ -174,14 +151,11 @@ const server = app.listen(PORT, () => {
   `);
 });
 
-// Handle unhandled promise rejections
 process.on("unhandledRejection", (err) => {
   console.error("❌ Unhandled Rejection:", err);
-  // Close server & exit
   server.close(() => process.exit(1));
 });
 
-// Graceful shutdown
 process.on("SIGTERM", () => {
   console.log("👋 SIGTERM received, closing server gracefully");
   server.close(() => {
